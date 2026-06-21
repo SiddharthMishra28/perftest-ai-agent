@@ -1,0 +1,75 @@
+testSuite:
+  name: "Soak Test Suite"
+  description: "Extended duration test with OAuth token generation"
+  environment: staging
+
+  lifecycle:
+    beforeSuite:
+      - name: "Generate OAuth Token"
+        method: POST
+        url: https://auth.example.com/oauth/token
+        headers:
+          Content-Type: application/x-www-form-urlencoded
+        body: "client_id=test-client&client_secret=test-secret&grant_type=client_credentials"
+        extractors:
+          - jsonPath: $.access_token
+            variable: authToken
+        storeAs: header
+        retryCount: 3
+        retryDelayMs: 2000
+
+    afterSuite:
+      - name: "Cleanup Test Data"
+        method: DELETE
+        url: https://api.example.com/api/test-data/cleanup
+        headers:
+          Authorization: "Bearer ${authToken}"
+        optional: true
+
+  defaults:
+    thinkTime: 1
+    thinkTimeVariance: 0.5
+    correlationId: true
+    statusCodes: [200]
+
+  loadProfile:
+    type: constant
+    usersPerSecond: 2
+    steadyDuration: 3600
+
+  testCases:
+    - name: "Browse Products"
+      method: GET
+      url: /api/products
+      queryParameters:
+        page: "1"
+        limit: "20"
+      expectedStatus: [200]
+      thinkTime: 2
+      weight: 35
+      tags: [products, read]
+
+    - name: "Create Order"
+      method: POST
+      url: /api/orders
+      headers:
+        Authorization: "Bearer ${authToken}"
+      body: |
+        {
+          "productId": "1",
+          "quantity": 1
+        }
+      expectedStatus: [201]
+      thinkTime: 0
+      weight: 15
+      tags: [orders, write]
+
+    - name: "Get Order Status"
+      method: GET
+      url: /api/orders/1
+      headers:
+        Authorization: "Bearer ${authToken}"
+      expectedStatus: [200]
+      thinkTime: 1
+      weight: 10
+      tags: [orders, read]

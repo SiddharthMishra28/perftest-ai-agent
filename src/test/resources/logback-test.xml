@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{HH:mm:ss.SSS} [%-5level] %logger{36} - %msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>target/gatling.log</file>
+    <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+      <fileNamePattern>target/gatling.%d{yyyy-MM-dd}.log</fileNamePattern>
+      <maxHistory>7</maxHistory>
+    </rollingPolicy>
+    <encoder>
+      <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%-5level] %logger{36} - %msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <logger name="io.gatling.http.engine.response" level="DEBUG" />
+  <logger name="io.gatling.core.action" level="DEBUG" />
+  <logger name="io.gatling.http" level="INFO" />
+  <logger name="io.gatling.core" level="INFO" />
+  <logger name="io.gatling" level="INFO" />
+  <logger name="io.gatling.recorder" level="WARN" />
+
+  <logger name="io.netty" level="WARN" />
+  <logger name="org.asynchttpclient" level="WARN" />
+  <logger name="akka" level="WARN" />
+  <logger name="com.typesafe" level="WARN" />
+
+  <root level="INFO">
+    <appender-ref ref="CONSOLE" />
+    <appender-ref ref="FILE" />
+  </root>
+
+</configuration>

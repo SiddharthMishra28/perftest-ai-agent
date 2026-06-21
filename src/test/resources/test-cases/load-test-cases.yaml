@@ -1,0 +1,95 @@
+testSuite:
+  name: "Load Test Suite"
+  description: "Normal load testing with OAuth token generation"
+  environment: staging
+
+  lifecycle:
+    beforeSuite:
+      - name: "Generate OAuth Token"
+        method: POST
+        url: https://auth.example.com/oauth/token
+        headers:
+          Content-Type: application/x-www-form-urlencoded
+        body: "client_id=test-client&client_secret=test-secret&grant_type=client_credentials"
+        extractors:
+          - jsonPath: $.access_token
+            variable: authToken
+        storeAs: header
+        retryCount: 3
+        retryDelayMs: 2000
+
+    afterSuite:
+      - name: "Cleanup Test Data"
+        method: DELETE
+        url: https://api.example.com/api/test-data/cleanup
+        headers:
+          Authorization: "Bearer ${authToken}"
+        optional: true
+
+  defaults:
+    thinkTime: 1
+    thinkTimeVariance: 0.5
+    correlationId: true
+    statusCodes: [200]
+
+  loadProfile:
+    type: staged
+    stages:
+      - users: 10
+        duration: 30
+      - users: 50
+        duration: 120
+      - users: 50
+        duration: 180
+      - users: 0
+        duration: 30
+
+  testCases:
+    - name: "Browse Products"
+      method: GET
+      url: /api/products
+      queryParameters:
+        page: "1"
+        limit: "20"
+      expectedStatus: [200]
+      thinkTime: 2
+      weight: 40
+      tags: [products, read]
+
+    - name: "Search Products"
+      method: GET
+      url: /api/products/search
+      queryParameters:
+        q: widget
+        category: electronics
+      expectedStatus: [200]
+      thinkTime: 1
+      weight: 30
+      tags: [products, search]
+
+    - name: "Create Order"
+      method: POST
+      url: /api/orders
+      headers:
+        Authorization: "Bearer ${authToken}"
+      body: |
+        {
+          "productId": "1",
+          "quantity": 2
+        }
+      expectedStatus: [201]
+      thinkTime: 0
+      weight: 10
+      tags: [orders, write]
+
+    - name: "Get User Orders"
+      method: GET
+      url: /api/orders
+      headers:
+        Authorization: "Bearer ${authToken}"
+      queryParameters:
+        status: active
+      expectedStatus: [200]
+      thinkTime: 1
+      weight: 10
+      tags: [orders, read]

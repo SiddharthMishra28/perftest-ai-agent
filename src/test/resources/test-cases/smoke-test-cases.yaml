@@ -1,0 +1,83 @@
+testSuite:
+  name: "Smoke Test Suite"
+  description: "Quick sanity checks with OAuth token generation"
+  environment: development
+
+  # Lifecycle hooks - run before/after test suite
+  lifecycle:
+    # beforeSuite: Execute once before any virtual users
+    beforeSuite:
+      - name: "Generate OAuth Token"
+        method: POST
+        url: https://auth.example.com/oauth/token
+        headers:
+          Content-Type: application/x-www-form-urlencoded
+        body: "client_id=test-client&client_secret=test-secret&grant_type=client_credentials"
+        extractors:
+          - jsonPath: $.access_token
+            variable: authToken
+        storeAs: header  # Automatically stores as Authorization: Bearer <token>
+        optional: false
+        retryCount: 3
+        retryDelayMs: 2000
+
+      - name: "Warm Up Health Check"
+        method: GET
+        url: https://api.example.com/api/health
+        optional: true
+
+    # afterSuite: Execute after all virtual users complete
+    afterSuite:
+      - name: "Cleanup Test Data"
+        method: DELETE
+        url: https://api.example.com/api/test-data/cleanup
+        headers:
+          Authorization: "Bearer ${authToken}"
+        optional: true
+
+  defaults:
+    thinkTime: 1
+    thinkTimeVariance: 0.5
+    correlationId: true
+    statusCodes: [200]
+
+  loadProfile:
+    type: atonce
+    users: 2
+
+  testCases:
+    - name: "Health Check"
+      method: GET
+      url: /api/health
+      headers:
+        Accept: application/json
+      expectedStatus: [200]
+      thinkTime: 0
+      weight: 1
+      tags: [health, critical]
+
+    - name: "Get Products"
+      method: GET
+      url: /api/products
+      queryParameters:
+        page: "1"
+        limit: "10"
+      expectedStatus: [200]
+      thinkTime: 1
+      weight: 1
+      tags: [products, read]
+
+    - name: "Create Order"
+      method: POST
+      url: /api/orders
+      headers:
+        Authorization: "Bearer ${authToken}"
+      body: |
+        {
+          "productId": "1",
+          "quantity": 1
+        }
+      expectedStatus: [201]
+      thinkTime: 0
+      weight: 1
+      tags: [orders, write]

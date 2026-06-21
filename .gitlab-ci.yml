@@ -1,0 +1,200 @@
+# =============================================================================
+# GitLab CI/CD Pipeline for Gatling Performance Testing Framework
+# =============================================================================
+# Community Edition only - No Enterprise features
+# Reference: https://docs.gatling.io/integrations/ci-cd/
+# =============================================================================
+
+stages:
+  - build
+  - test
+  - performance
+  - report
+
+variables:
+  # Maven settings
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  MAVEN_CLI_OPTS: "--batch-mode --errors-at-end --fail-at-end"
+
+  # Gatling settings
+  GATLING_SIMULATION_CLASS: "com.performance.framework.simulation.ConfigDrivenSimulation"
+  PERF_TEST_BASE_URL: "http://localhost:8080"
+
+# Cache Maven dependencies
+cache:
+  key: "${CI_COMMIT_REF_SLUG}"
+  paths:
+    - .m2/repository
+    - target/
+
+# =============================================================================
+# BUILD STAGE
+# =============================================================================
+
+build:
+  stage: build
+  image: maven:3-openjdk-17-slim
+  script:
+    - echo "Building performance testing framework..."
+    - mvn $MAVEN_CLI_OPTS compile test-compile
+    - echo "Build completed successfully!"
+  artifacts:
+    paths:
+      - target/
+    expire_in: 1 hour
+  rules:
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+# =============================================================================
+# TEST STAGE (Unit Tests)
+# =============================================================================
+
+unit-tests:
+  stage: test
+  image: maven:3-openjdk-17-slim
+  script:
+    - echo "Running unit tests..."
+    - mvn $MAVEN_CLI_OPTS test
+    - echo "Unit tests completed!"
+  artifacts:
+    when: always
+    paths:
+      - target/surefire-reports/
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+  rules:
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+# =============================================================================
+# PERFORMANCE TEST STAGES (Config-Driven YAML-based)
+# =============================================================================
+
+# Smoke Test - Quick validation
+smoke-test:
+  stage: performance
+  image: maven:3-openjdk-17-slim
+  script:
+    - echo "Running config-driven smoke test..."
+    - mvn $MAVEN_CLI_OPTS gatling:test -Psmoke
+    - echo "Smoke test completed!"
+  artifacts:
+    when: always
+    paths:
+      - target/gatling/
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - when: manual
+  allow_failure: true
+
+# Load Test - Standard performance test
+load-test:
+  stage: performance
+  image: maven:3-openjdk-17-slim
+  script:
+    - echo "Running config-driven load test..."
+    - mvn $MAVEN_CLI_OPTS gatling:test -Pload
+    - echo "Load test completed!"
+  artifacts:
+    when: always
+    paths:
+      - target/gatling/
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - when: manual
+  allow_failure: false
+
+# Stress Test - Find breaking point
+stress-test:
+  stage: performance
+  image: maven:3-openjdk-17-slim
+  script:
+    - echo "Running config-driven stress test..."
+    - mvn $MAVEN_CLI_OPTS gatling:test -Pstress
+    - echo "Stress test completed!"
+  artifacts:
+    when: always
+    paths:
+      - target/gatling/
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - when: manual
+  allow_failure: true
+
+# Spike Test - Test resilience
+spike-test:
+  stage: performance
+  image: maven:3-openjdk-17-slim
+  script:
+    - echo "Running config-driven spike test..."
+    - mvn $MAVEN_CLI_OPTS gatling:test -Pspike
+    - echo "Spike test completed!"
+  artifacts:
+    when: always
+    paths:
+      - target/gatling/
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - when: manual
+  allow_failure: true
+
+# Soak Test - Long duration
+soak-test:
+  stage: performance
+  image: maven:3-openjdk-17-slim
+  script:
+    - echo "Running config-driven soak test..."
+    - mvn $MAVEN_CLI_OPTS gatling:test -Psoak
+    - echo "Soak test completed!"
+  artifacts:
+    when: always
+    paths:
+      - target/gatling/
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - when: manual
+  allow_failure: true
+
+# Custom Test (parameterized via CI variable)
+custom-test:
+  stage: performance
+  image: maven:3-openjdk-17-slim
+  script:
+    - echo "Running custom test with file: ${TEST_CASES_FILE}..."
+    - mvn $MAVEN_CLI_OPTS gatling:test "-Dtest.cases.file=${TEST_CASES_FILE}"
+    - echo "Custom test completed!"
+  artifacts:
+    when: always
+    paths:
+      - target/gatling/
+  rules:
+    - when: manual
+  allow_failure: true
+
+# =============================================================================
+# REPORT STAGE
+# =============================================================================
+
+generate-report:
+  stage: report
+  image: maven:3-openjdk-17-slim
+  script:
+    - echo "Performance test reports are available in target/gatling/"
+    - echo "HTML reports generated automatically by Gatling Community Edition"
+    - |
+      if [ -d "target/gatling" ]; then
+        echo "Reports generated successfully!"
+      else
+        echo "No reports found. Run a performance test first."
+      fi
+  artifacts:
+    when: always
+    paths:
+      - target/gatling/
+    expire_in: 30 days
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - when: manual

@@ -1,0 +1,76 @@
+testSuite:
+  name: "Spike Test Suite"
+  description: "Sudden burst of users with OAuth token generation"
+  environment: staging
+
+  lifecycle:
+    beforeSuite:
+      - name: "Generate OAuth Token"
+        method: POST
+        url: https://auth.example.com/oauth/token
+        headers:
+          Content-Type: application/x-www-form-urlencoded
+        body: "client_id=test-client&client_secret=test-secret&grant_type=client_credentials"
+        extractors:
+          - jsonPath: $.access_token
+            variable: authToken
+        storeAs: header
+        retryCount: 3
+        retryDelayMs: 2000
+
+    afterSuite:
+      - name: "Cleanup Test Data"
+        method: DELETE
+        url: https://api.example.com/api/test-data/cleanup
+        headers:
+          Authorization: "Bearer ${authToken}"
+        optional: true
+
+  defaults:
+    thinkTime: 0.5
+    thinkTimeVariance: 0.3
+    correlationId: true
+    statusCodes: [200, 429, 503]
+
+  loadProfile:
+    type: spike
+    users: 20
+    spikeMultiplier: 5
+    rampUpDuration: 30
+    usersPerSecond: 2
+    steadyDuration: 120
+
+  testCases:
+    - name: "Normal Browse"
+      method: GET
+      url: /api/products
+      queryParameters:
+        page: "1"
+        limit: "10"
+      expectedStatus: [200, 429]
+      thinkTime: 1
+      weight: 40
+      tags: [products, read]
+
+    - name: "Fast Order"
+      method: POST
+      url: /api/orders
+      headers:
+        Authorization: "Bearer ${authToken}"
+      body: |
+        {
+          "productId": "1",
+          "quantity": 1
+        }
+      expectedStatus: [201, 429, 503]
+      thinkTime: 0
+      weight: 20
+      tags: [orders, write]
+
+    - name: "Health Check Under Load"
+      method: GET
+      url: /api/health
+      expectedStatus: [200, 503]
+      thinkTime: 0
+      weight: 10
+      tags: [health, critical]

@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.performance</groupId>
+    <artifactId>gatling-framework</artifactId>
+    <version>1.0.0</version>
+    <packaging>jar</packaging>
+
+    <name>Gatling Performance Testing Framework</name>
+    <description>Ultra-configurable, scalable performance testing framework with extensive reporting</description>
+
+    <properties>
+        <java.version>17</java.version>
+        <maven.compiler.source>${java.version}</maven.compiler.source>
+        <maven.compiler.target>${java.version}</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        
+        <!-- Gatling versions -->
+        <gatling.version>3.15.1</gatling.version>
+        <gatling-maven-plugin.version>4.16.1</gatling-maven-plugin.version>
+        
+        <!-- Test dependencies -->
+        <junit.version>5.10.2</junit.version>
+        <assertj.version>3.25.3</assertj.version>
+        
+        <!-- Utility dependencies -->
+        <jackson.version>2.17.0</jackson.version>
+        <slf4j.version>2.0.12</slf4j.version>
+        <logback.version>1.5.3</logback.version>
+    </properties>
+
+    <dependencies>
+        <!-- Gatling Core -->
+        <dependency>
+            <groupId>io.gatling.highcharts</groupId>
+            <artifactId>gatling-charts-highcharts</artifactId>
+            <version>${gatling.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Jackson for JSON configuration -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>${jackson.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.dataformat</groupId>
+            <artifactId>jackson-dataformat-yaml</artifactId>
+            <version>${jackson.version}</version>
+        </dependency>
+
+        <!-- Logging -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>${slf4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
+            <version>${logback.version}</version>
+        </dependency>
+
+        <!-- Testing -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <version>${assertj.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Gatling Maven Plugin -->
+            <plugin>
+                <groupId>io.gatling</groupId>
+                <artifactId>gatling-maven-plugin</artifactId>
+                <version>${gatling-maven-plugin.version}</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- Maven Surefire for unit tests -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
+            </plugin>
+
+            <!-- Maven Compiler -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <source>${java.version}</source>
+                    <target>${java.version}</target>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <!-- Config-driven test profiles (YAML-based) -->
+        <profile>
+            <id>smoke</id>
+            <properties>
+                <gatling.simulationClass>com.performance.framework.simulation.ConfigDrivenSimulation</gatling.simulationClass>
+                <test.cases.file>src/test/resources/test-cases/smoke-test-cases.yaml</test.cases.file>
+            </properties>
+        </profile>
+
+        <profile>
+            <id>load</id>
+            <properties>
+                <gatling.simulationClass>com.performance.framework.simulation.ConfigDrivenSimulation</gatling.simulationClass>
+                <test.cases.file>src/test/resources/test-cases/load-test-cases.yaml</test.cases.file>
+            </properties>
+        </profile>
+
+        <profile>
+            <id>stress</id>
+            <properties>
+                <gatling.simulationClass>com.performance.framework.simulation.ConfigDrivenSimulation</gatling.simulationClass>
+                <test.cases.file>src/test/resources/test-cases/stress-test-cases.yaml</test.cases.file>
+            </properties>
+        </profile>
+
+        <profile>
+            <id>spike</id>
+            <properties>
+                <gatling.simulationClass>com.performance.framework.simulation.ConfigDrivenSimulation</gatling.simulationClass>
+                <test.cases.file>src/test/resources/test-cases/spike-test-cases.yaml</test.cases.file>
+            </properties>
+        </profile>
+
+        <profile>
+            <id>soak</id>
+            <properties>
+                <gatling.simulationClass>com.performance.framework.simulation.ConfigDrivenSimulation</gatling.simulationClass>
+                <test.cases.file>src/test/resources/test-cases/soak-test-cases.yaml</test.cases.file>
+            </properties>
+        </profile>
+    </profiles>
+</project>
