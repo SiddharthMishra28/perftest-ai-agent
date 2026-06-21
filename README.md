@@ -46,14 +46,15 @@ This is a **complete performance testing framework** that makes it easy to:
 7. [Config-Driven Test Cases (YAML)](#config-driven-test-cases-yaml)
 8. [Writing Your First Test](#writing-your-first-test)
 9. [Running Tests](#running-tests)
-10. [Test Types Explained](#test-types-explained)
-11. [OpenCode Agent Integration](#opencode-agent-integration)
-12. [Understanding Reports](#understanding-reports)
-13. [CI/CD Integration](#cicd-integration)
-14. [Advanced Configuration](#advanced-configuration)
-15. [Troubleshooting](#troubleshooting)
-16. [FAQ](#faq)
-17. [Resources](#resources)
+10. [CLI Overrides](#cli-overrides)
+11. [Test Types Explained](#test-types-explained)
+12. [Lifecycle Hooks (beforeSuite/afterSuite)](#lifecycle-hooks-beforesuiteaftersuite)
+13. [OpenCode Agent Integration](#opencode-agent-integration)
+14. [Understanding Reports](#understanding-reports)
+15. [CI/CD Integration](#cicd-integration)
+16. [Troubleshooting](#troubleshooting)
+17. [FAQ](#faq)
+18. [Resources](#resources)
 
 ---
 
@@ -199,120 +200,78 @@ gatling-framework/
 │       └── java/com/performance/
 │           ├── framework/
 │           │   ├── config/
-│           │   │   ├── TestConfig.java       # Environment config model
-│           │   │   ├── TestCaseConfig.java   # Test case YAML model
-│           │   │   ├── LoadProfileConfig.java # Load profile model
-│           │   │   ├── ConfigLoader.java     # Loads YAML/JSON config
-│           │   │   └── BaseSimulation.java   # Base class for all tests
-│           │   ├── simulation/
-│           │   │   ├── ConfigDrivenSimulation.java  # YAML-driven simulation
-│           │   │   └── TestCaseExecutor.java        # Builds scenarios from YAML
-│           │   ├── utils/
-│           │   │   └── InjectionUtils.java   # Load pattern utilities
-│           │   └── feeder/
-│           │       └── FeederUtils.java      # Test data utilities
-│           └── simulations/
-│               └── examples/                 # Hardcoded examples (reference)
-│                   ├── ExampleSimulation.java
-│                   ├── SmokeTestSimulation.java
-│                   ├── LoadTestSimulation.java
-│                   ├── StressTestSimulation.java
-│                   ├── SpikeTestSimulation.java
-│                   └── SoakTestSimulation.java
+│           │   │   ├── BaseSimulation.java       # Base class for all tests
+│           │   │   ├── TestCaseConfig.java       # Test case + lifecycle YAML model
+│           │   │   ├── LoadProfileConfig.java    # Load profile model
+│           │   │   ├── LifecycleConfig.java      # beforeSuite/afterSuite model
+│           │   │   └── ConfigOverrides.java      # CLI -D flag overrides
+│           │   └── simulation/
+│           │       ├── ConfigDrivenSimulation.java # Main entry point
+│           │       ├── TestCaseExecutor.java       # Builds scenarios from YAML
+│           │       └── LifecycleExecutor.java      # Executes before/after hooks
 │       └── resources/
-│           ├── config/                       # Environment configs
-│           │   ├── development.yaml
-│           │   ├── staging.yaml
-│           │   └── production.yaml
-│           ├── test-cases/                   # YAML test case files
-│           │   ├── smoke-test-cases.yaml
-│           │   ├── load-test-cases.yaml
-│           │   ├── stress-test-cases.yaml
-│           │   ├── spike-test-cases.yaml
-│           │   └── soak-test-cases.yaml
-│           ├── data/
-│           │   └── test-data.csv
-│           └── logback-test.xml
+│           └── test-cases/                        # YAML test case files
+│               ├── smoke-test-cases.yaml
+│               ├── load-test-cases.yaml
+│               ├── stress-test-cases.yaml
+│               ├── spike-test-cases.yaml
+│               └── soak-test-cases.yaml
 ```
 
 ### Key Files Explained:
 
 | File | Purpose | What It Does |
 |------|---------|--------------|
-| `pom.xml` | Build configuration | Lists all dependencies (libraries) |
-| `TestCaseConfig.java` | Test case model | Defines YAML test case schema |
-| `ConfigDrivenSimulation.java` | YAML-driven simulation | Reads any YAML test case file |
-| `TestCaseExecutor.java` | Scenario builder | Converts YAML to Gatling scenarios |
-| `*.yaml` (test-cases/) | Test case files | Define endpoints and load profiles |
-| `*.yaml` (config/) | Environment configs | Different settings for dev/staging/prod |
-| `.gitlab-ci.yml` | CI/CD pipeline | Automates testing in GitLab |
-| `.opencode/` | Agent config | AI-assisted testing tools |
+| `pom.xml` | Build configuration | Maven profiles for each test type |
+| `BaseSimulation.java` | Base class | HTTP protocol, headers, auth resolution |
+| `TestCaseConfig.java` | Test case model | Defines YAML test case + lifecycle schema |
+| `LoadProfileConfig.java` | Load profile model | Defines injection strategies |
+| `LifecycleConfig.java` | Lifecycle model | beforeSuite/afterSuite hook definitions |
+| `ConfigOverrides.java` | CLI overrides | Applies `-D` flag overrides to config |
+| `ConfigDrivenSimulation.java` | Main entry point | Reads YAML, runs lifecycle, executes tests |
+| `TestCaseExecutor.java` | Scenario builder | Converts YAML test cases to Gatling scenarios |
+| `LifecycleExecutor.java` | Hook executor | Runs beforeSuite/afterSuite HTTP calls |
+| `*.yaml` (test-cases/) | Test case files | Define endpoints, load profiles, lifecycle |
 
 ---
 
 ## Understanding the Configuration
 
-### Environment Configuration (YAML)
+Everything is configured via YAML test case files in `src/test/resources/test-cases/`. Each file contains:
 
-Create different configs for different environments:
+1. **Test suite metadata** — name, description, environment
+2. **Lifecycle hooks** — beforeSuite/afterSuite setup and teardown
+3. **Load profile** — how many users, ramp-up, duration
+4. **Test cases** — endpoints, methods, headers, assertions
 
-```yaml
-# src/test/resources/config/development.yaml
-environment:
-  baseUrl: "http://localhost:8080"  # Your API URL
-  name: "development"
-  headers:
-    Accept: "application/json"
-    Content-Type: "application/json"
+### Configuration Priority
 
-load:
-  type: "ramp"           # Type of load pattern
-  users: 10              # Number of virtual users
-  rampUpDuration: 5      # Seconds to reach full load
-  steadyDuration: 30     # Seconds at full load
-  rampDownDuration: 5    # Seconds to wind down
-  pauseBetweenRequests: 1  # Think time between requests
-
-http:
-  connectTimeout: 5000   # Connection timeout (ms)
-  readTimeout: 30000     # Read timeout (ms)
-  userAgent: "MyApp Load Test"
-
-assertions:
-  globalResponseTimeMax: 5000      # Max response time (ms)
-  globalSuccessRate: 95.0          # Minimum success rate (%)
-  globalRequestsPerSecond: 10.0    # Minimum requests/sec
-```
-
-### Configuration Hierarchy
+Values are resolved in this order (highest to lowest):
 
 ```
-Default Values
-    ↓
-Config File (development.yaml)
+CLI -D flags (-Dperf.users=100)
     ↓
 Environment Variables (PERF_TEST_BASE_URL)
     ↓
-System Properties (-Dgatling.simulationClass)
+YAML File Values (loadProfile.users: 50)
+    ↓
+Default Values (users: 10)
 ```
 
-### Environment Variables
-
-Override any setting using environment variables:
+### Quick Override Examples
 
 ```bash
 # Override base URL
-export PERF_TEST_BASE_URL="http://staging.example.com"
+mvn gatling:test -Psmoke "-Dperf.base.url=https://api.staging.com"
 
 # Override user count
-export PERF_TEST_USERS=50
+mvn gatling:test -Pload "-Dperf.users=100"
 
-# Override duration
-export PERF_TEST_DURATION=300
-
-# Override ramp up time
-export PERF_TEST_RAMP_UP=30
+# Override auth token
+mvn gatling:test -Psmoke "-Dperf.auth.token=eyJhbG..."
 ```
+
+See [CLI Overrides](#cli-overrides) for all available flags.
 
 ---
 
@@ -560,51 +519,116 @@ bob.wilson,test789
 ### Basic Commands
 
 ```bash
-# Run with interactive simulation selection
-./mvnw gatling:test
-
-# Run a specific simulation
-./mvnw gatling:test -Dgatling.simulationClass=com.performance.simulations.examples.LoadTestSimulation
-
-# Run with environment
-./mvnw gatling:test -Dgatling.simulationClass=... -Denvironment=staging
-```
-
-### Using Maven Profiles
-
-```bash
 # Run smoke test
-./mvnw gatling:test -Psmoke
+mvn gatling:test -Psmoke
 
 # Run load test
-./mvnw gatling:test -Pload
+mvn gatling:test -Pload
 
 # Run stress test
-./mvnw gatling:test -Pstress
-
-# Run soak test
-./mvnw gatling:test -Psoak
+mvn gatling:test -Pstress
 
 # Run spike test
-./mvnw gatling:test -Pspike
+mvn gatling:test -Pspike
+
+# Run soak test
+mvn gatling:test -Psoak
+```
+
+### Using Custom YAML File
+
+```bash
+# Run with a custom test case file
+mvn gatling:test "-Dperf.test.cases.file=src/test/resources/test-cases/my-custom-test.yaml"
+
+# Or using environment variable
+TEST_CASES_FILE=src/test/resources/test-cases/my-test.yaml mvn gatling:test -Psmoke
 ```
 
 ### Using Environment Variables
 
 ```bash
-# Override configuration via environment
-PERF_TEST_BASE_URL=http://staging.example.com \
-PERF_TEST_USERS=100 \
-PERF_TEST_DURATION=300 \
-./mvnw gatling:test
+# Override base URL and user count
+PERF_TEST_BASE_URL=https://api.staging.com \
+  mvn gatling:test -Pload
+
+# Override auth token
+AUTH_TOKEN=eyJhbGciOiJSUzI1NiIs... \
+  mvn gatling:test -Psmoke
 ```
 
-### Running on Windows
+---
+
+## CLI Overrides
+
+Override any YAML value at runtime using `-D` flags. **CLI flags take highest priority** over YAML values and environment variables.
+
+### Supported Overrides
+
+| Flag | Overrides | Example |
+|------|-----------|---------|
+| `-Dperf.base.url` | Base URL | `-Dperf.base.url=https://api.staging.com` |
+| `-Dperf.users` | Virtual users | `-Dperf.users=100` |
+| `-Dperf.duration` | Steady duration (sec) | `-Dperf.duration=300` |
+| `-Dperf.ramp.up` | Ramp up duration (sec) | `-Dperf.ramp.up=60` |
+| `-Dperf.ramp.down` | Ramp down duration (sec) | `-Dperf.ramp.down=30` |
+| `-Dperf.type` | Load profile type | `-Dperf.type=stress` |
+| `-Dperf.users.per.sec` | Users per second | `-Dperf.users.per.sec=5.0` |
+| `-Dperf.spike.multiplier` | Spike multiplier | `-Dperf.spike.multiplier=10` |
+| `-Dperf.think.time` | Default think time (sec) | `-Dperf.think.time=0.5` |
+| `-Dperf.auth.token` | OAuth token (adds Bearer header) | `-Dperf.auth.token=eyJhbG...` |
+| `-Dperf.test.cases.file` | YAML test case file path | `-Dperf.test.cases.file=my-test.yaml` |
+| `-Dperf.env` | Environment name | `-Dperf.env=staging` |
+
+### Examples
 
 ```bash
-# Use mvnw.cmd instead of ./mvnw
-mvnw.cmd gatling:test
-mvnw.cmd gatling:test -Pload
+# Override base URL and user count
+mvn gatling:test -Psmoke \
+  "-Dperf.base.url=https://api.staging.com" \
+  "-Dperf.users=50"
+
+# Run stress test with custom duration
+mvn gatling:test -Pstress \
+  "-Dperf.duration=600" \
+  "-Dperf.ramp.up=120"
+
+# Switch load profile type at runtime
+mvn gatling:test -Pload \
+  "-Dperf.type=spike" \
+  "-Dperf.users=20"
+
+# Override auth token for authenticated endpoints
+mvn gatling:test -Psmoke \
+  "-Dperf.auth.token=eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
+
+# Use different YAML file without changing profiles
+mvn gatling:test \
+  "-Dperf.test.cases.file=src/test/resources/test-cases/custom-regression.yaml"
+
+# Combine multiple overrides
+mvn gatling:test -Pload \
+  "-Dperf.base.url=https://api.staging.com" \
+  "-Dperf.users=100" \
+  "-Dperf.duration=300" \
+  "-Dperf.auth.token=eyJhbG..."
+```
+
+### Priority Order
+
+Values are resolved in this order (highest to lowest):
+
+1. **CLI `-D` flags** — `-Dperf.users=100`
+2. **Environment variables** — `PERF_TEST_BASE_URL=...`
+3. **YAML file values** — `loadProfile.users: 50`
+
+Applied overrides are logged at startup:
+
+```
+INFO  Applied 3 CLI override(s):
+INFO    perf.base.url = https://api.staging.com
+INFO    perf.users = 100
+INFO    perf.auth.token = eyJhbG...
 ```
 
 ---
@@ -679,6 +703,104 @@ load:
 ```
 
 **When to run:** Before major releases, weekly
+
+---
+
+## Lifecycle Hooks (beforeSuite/afterSuite)
+
+Run setup/teardown logic before or after your test suite — like generating OAuth tokens, warming up the cache, or cleaning up test data.
+
+### YAML Configuration
+
+Add a `lifecycle` section to your test case YAML:
+
+```yaml
+testSuite:
+  name: "My Test Suite"
+
+  lifecycle:
+    # Run ONCE before any virtual users start
+    beforeSuite:
+      - name: "Generate OAuth Token"
+        method: POST
+        url: https://auth.example.com/oauth/token
+        headers:
+          Content-Type: application/x-www-form-urlencoded
+        body: "client_id=xxx&client_secret=yyy&grant_type=client_credentials"
+        extractors:
+          - jsonPath: $.access_token
+            variable: authToken
+        storeAs: header  # Auto-stores as Authorization: Bearer <token>
+        retryCount: 3
+        retryDelayMs: 2000
+
+      - name: "Warm Up Health Check"
+        method: GET
+        url: /api/health
+        optional: true  # Won't fail test if this fails
+
+    # Run AFTER all virtual users complete (shutdown hook)
+    afterSuite:
+      - name: "Cleanup Test Data"
+        method: DELETE
+        url: https://api.example.com/api/test-data/cleanup
+        headers:
+          Authorization: "Bearer ${authToken}"
+        optional: true
+```
+
+### Hook Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `name` | string | Hook name (for logging) |
+| `method` | string | HTTP method (GET, POST, PUT, DELETE, PATCH) |
+| `url` | string | URL (relative to base URL for relative paths) |
+| `headers` | map | HTTP headers |
+| `body` | string | Request body |
+| `queryParameters` | map | URL query parameters |
+| `extractors` | list | Extract values from response |
+| `storeAs` | string | `header` = auto-store as auth token, or custom variable name |
+| `optional` | boolean | If `true`, hook failure won't block the test |
+| `retryCount` | int | Number of retries on failure |
+| `retryDelayMs` | int | Delay between retries (ms) |
+
+### Extractors
+
+Extract values from response body or headers:
+
+```yaml
+extractors:
+  - jsonPath: $.access_token    # JSON path to extract
+    variable: authToken          # Variable name to store
+
+  - header: X-Request-Id         # Response header to extract
+    variable: requestId
+```
+
+### Using Extracted Values in Test Cases
+
+Values extracted in `beforeSuite` are available in all test cases via `${variableName}`:
+
+```yaml
+testCases:
+  - name: "Create Order"
+    method: POST
+    url: /api/orders
+    headers:
+      Authorization: "Bearer ${authToken}"  # From beforeSuite
+    body: '{"itemId": "123"}'
+```
+
+### Use Cases
+
+| Scenario | beforeSuite | afterSuite |
+|----------|-------------|------------|
+| OAuth2 token | POST to auth endpoint, extract token | — |
+| API key rotation | GET new API key | DELETE old key |
+| Test data setup | POST seed data | DELETE test data |
+| Cache warm-up | GET critical endpoints | — |
+| Rate limit reset | — | Wait for rate limit reset |
 
 ---
 

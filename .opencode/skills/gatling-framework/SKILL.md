@@ -1,6 +1,6 @@
 ---
 name: gatling-framework
-description: Gatling performance testing framework with config-driven YAML test cases
+description: Gatling performance testing framework with config-driven YAML test cases and lifecycle hooks
 metadata:
   audience: developers
   workflow: performance-testing
@@ -23,94 +23,107 @@ Use this skill when:
 
 ```
 gatling-framework/
-├── src/test/java/com/performance/
-│   ├── framework/
-│   │   ├── config/
-│   │   │   ├── BaseSimulation.java        # Base class for all simulations
-│   │   │   ├── ConfigLoader.java          # Loads YAML/JSON config
-│   │   │   ├── TestConfig.java            # Environment config model
-│   │   │   ├── TestCaseConfig.java        # Test case YAML model
-│   │   │   └── LoadProfileConfig.java     # Load profile model
-│   │   ├── simulation/
-│   │   │   ├── ConfigDrivenSimulation.java # Dynamic YAML-based simulation
-│   │   │   └── TestCaseExecutor.java      # Builds scenarios from YAML
-│   │   ├── utils/
-│   │   │   └── InjectionUtils.java        # Load pattern utilities
-│   │   └── feeder/
-│   │       └── FeederUtils.java           # CSV feeder helper
-│   └── simulations/examples/              # Hardcoded simulation examples
-├── src/test/resources/
-│   ├── config/                            # Environment configs
-│   │   ├── development.yaml
-│   │   ├── staging.yaml
-│   │   └── production.yaml
-│   └── test-cases/                        # YAML test case files
-│       ├── smoke-test-cases.yaml
-│       ├── load-test-cases.yaml
-│       ├── stress-test-cases.yaml
-│       ├── spike-test-cases.yaml
-│       └── soak-test-cases.yaml
-└── pom.xml                                # Maven config with profiles
+├── src/test/java/com/performance/framework/
+│   ├── config/
+│   │   ├── BaseSimulation.java       # Base class for all simulations
+│   │   ├── TestCaseConfig.java       # Test case + lifecycle YAML model
+│   │   ├── LoadProfileConfig.java    # Load profile model
+│   │   ├── LifecycleConfig.java      # beforeSuite/afterSuite model
+│   │   └── ConfigOverrides.java      # CLI -D flag overrides
+│   └── simulation/
+│       ├── ConfigDrivenSimulation.java # Main entry point
+│       ├── TestCaseExecutor.java       # Builds scenarios from YAML
+│       └── LifecycleExecutor.java      # Executes before/after hooks
+├── src/test/resources/test-cases/    # YAML test case files
+│   ├── smoke-test-cases.yaml
+│   ├── load-test-cases.yaml
+│   ├── stress-test-cases.yaml
+│   ├── spike-test-cases.yaml
+│   └── soak-test-cases.yaml
+└── pom.xml                          # Maven config with profiles
 ```
 
 ## Running Tests
 
-### Config-Driven (Recommended)
 ```bash
 # Smoke test
-mvn gatling:test -Pconfig-smoke
+mvn gatling:test -Psmoke
 
 # Load test
-mvn gatling:test -Pconfig-load
+mvn gatling:test -Pload
 
 # Stress test
-mvn gatling:test -Pconfig-stress
+mvn gatling:test -Pstress
+
+# Spike test
+mvn gatling:test -Pspike
+
+# Soak test
+mvn gatling:test -Psoak
 
 # Custom YAML file
-mvn gatling:test "-Dgatling.simulationClass=com.performance.framework.simulation.ConfigDrivenSimulation" "-Dtest.cases.file=src/test/resources/test-cases/my-test.yaml"
+mvn gatling:test "-Dperf.test.cases.file=my-test.yaml"
 ```
 
-### With Environment Variables
+## CLI Overrides
+
+Override any YAML value at runtime:
+
 ```bash
-# Override environment and base URL
-TEST_ENVIRONMENT=staging PERF_TEST_BASE_URL=https://api.staging.com mvn gatling:test -Pconfig-load
-
-# Override user count
-PERF_TEST_USERS=100 mvn gatling:test -Pconfig-stress
+mvn gatling:test -Psmoke \
+  "-Dperf.base.url=https://api.staging.com" \
+  "-Dperf.users=100" \
+  "-Dperf.auth.token=eyJhbG..."
 ```
 
-### Hardcoded Simulations
-```bash
-mvn gatling:test -Psmoke
-mvn gatling:test -Pload
-mvn gatling:test -Pstress
-```
+Common flags:
+- `-Dperf.base.url` — Base URL
+- `-Dperf.users` — Virtual users
+- `-Dperf.duration` — Steady duration (sec)
+- `-Dperf.type` — Load profile type
+- `-Dperf.auth.token` — OAuth token
+- `-Dperf.test.cases.file` — YAML file path
 
 ## Creating Test Cases
 
 1. Create a new YAML file in `src/test/resources/test-cases/`
 2. Follow the schema (see `smoke-test-cases.yaml` for example)
 3. Define endpoints with weights for realistic distribution
-4. Use extractors to chain data between requests
-5. Run with config-driven profile
+4. Use lifecycle hooks for setup/teardown (OAuth, data seeding)
+5. Run with Maven profile
 
 ## YAML Schema Quick Reference
 
 ```yaml
 testSuite:
   name: "Suite Name"
-  environment: development
+  
+  lifecycle:
+    beforeSuite:
+      - name: "Get OAuth Token"
+        method: POST
+        url: https://auth.example.com/oauth/token
+        body: "client_id=xxx&grant_type=client_credentials"
+        extractors:
+          - jsonPath: $.access_token
+            variable: authToken
+        storeAs: header
+    
   defaults:
     thinkTime: 1
     thinkTimeVariance: 0.5
+  
   loadProfile:
     type: constant|ramp|stress|spike|atonce|staged
     users: 10
     steadyDuration: 60
+  
   testCases:
     - name: "Endpoint"
       method: GET
       url: /api/endpoint
+      headers:
+        Authorization: "Bearer ${authToken}"
       expectedStatus: [200]
       weight: 10
       thinkTime: 1
@@ -118,8 +131,9 @@ testSuite:
 
 ## Key Features
 
+- **Config-Driven**: All test logic in YAML, no code changes needed
+- **Lifecycle Hooks**: beforeSuite/afterSuite for setup and teardown
+- **CLI Overrides**: Override any value via `-D` flags
 - **Weighted Test Cases**: Use `weight` to control request distribution
 - **Data Chaining**: Use `extractors` to pass data between requests
 - **Think Time**: Configurable pause between requests with variance
-- **Environment Override**: Use env vars for CI/CD flexibility
-- **Tag Filtering**: Use `tags` to categorize and filter test cases
